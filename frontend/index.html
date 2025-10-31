@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@4.4.1/dist/css/bootstrap.min.css"
+        crossorigin="anonymous">
+    <title>Sticky Notes</title>
+    <style>
+        .note-form { background: #f8f9fa; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 30px; }
+        .note-input { margin-bottom: 15px; }
+        .notes-container { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; padding: 20px 0; }
+        .note-card { background: #fff; border-left: 4px solid #28a745; padding: 15px; border-radius: 4px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); transition: transform 0.2s; }
+        .note-card:hover { transform: translateY(-5px); }
+        .note-title { font-size: 1.2rem; font-weight: bold; margin-bottom: 10px; }
+        .note-description { color: #666; }
+        .delete-btn { float: right; color: #dc3545; cursor: pointer; }
+    </style>
+</head>
+<body>
+<nav class="navbar navbar-expand-lg navbar-light bg-light">
+    <a class="navbar-brand" href="/">Sticky Notes</a>
+    <div class="ml-auto" id="navbarRight"></div>
+</nav>
+<div class="container mt-4">
+    <div class="note-form" style="display:none">
+        <h2 class="mb-4">Add a New Note</h2>
+        <form id="addNoteForm">
+            <div class="form-group note-input">
+                <input type="text" class="form-control" id="title" placeholder="Note Title" required>
+            </div>
+            <div class="form-group note-input">
+                <textarea class="form-control" id="description" rows="3" placeholder="Note Description" required></textarea>
+            </div>
+            <button type="submit" class="btn btn-success btn-block">Add Note</button>
+        </form>
+    </div>
+    <h3 class="mb-3">Your Notes</h3>
+    <div id="notesContainer" class="notes-container"></div>
+</div>
+<script>
+async function api(path, opts = {}) {
+  opts.credentials = 'include';
+  opts.headers = opts.headers || {};
+  if (opts.body && typeof opts.body === 'object') {
+    opts.headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(opts.body);
+  }
+  const res = await fetch(path, opts);
+  const json = await res.json().catch(() => ({}));
+  return { res, json };
+}
+
+function escHtml(s) {
+  return (s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
+}
+
+async function updateNavbar() {
+    const {json} = await api('/api/me');
+    const navR = document.getElementById('navbarRight');
+    const form = document.querySelector('.note-form');
+    if (json.success && json.user) {
+      navR.innerHTML = `<span class="mr-3">${escHtml(json.user.email)}</span><button onclick="logout()" class="btn btn-outline-danger">Logout</button>`;
+      form.style.display = '';
+    } else {
+      navR.innerHTML = `<a href="/login"><button class="btn btn-outline-success mx-2">Login</button></a><a href="/signup"><button class="btn btn-outline-primary mx-2">Signup</button></a>`;
+      form.style.display = 'none';
+    }
+}
+
+async function logout() {
+    await api('/api/logout');
+    window.location.href = '/login';
+}
+
+async function loadNotes() {
+    const {json} = await api('/api/me');
+    const notesContainer = document.getElementById('notesContainer');
+    if (!(json.success && json.user)) {
+      notesContainer.innerHTML = '<p>Please login to view your notes</p>';
+      return;
+    }
+    const {json: notesRes} = await api('/api/notes');
+    if (notesRes.success && Array.isArray(notesRes.notes)) {
+      notesContainer.innerHTML = notesRes.notes.map(note => `
+        <div class="note-card" data-id="${note._id}">
+          <i class="fas fa-times delete-btn" onclick="deleteNote('${note._id}')"></i>
+          <div class="note-title">${escHtml(note.title)}</div>
+          <div class="note-description">${escHtml(note.description)}</div>
+        </div>
+      `).join('');
+    } else {
+      notesContainer.innerHTML = '<p>No notes yet.</p>';
+    }
+}
+
+async function deleteNote(id) {
+  if (!confirm('Are you sure you want to delete this note?')) return;
+  const {res} = await api(`/api/notes/${id}`, {method:'DELETE'});
+  if (res.ok) loadNotes(); else alert('Delete failed.');
+}
+
+document.getElementById('addNoteForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const title = document.getElementById('title').value.trim();
+  const description = document.getElementById('description').value.trim();
+  if (!title || !description) return alert('Title and description required');
+  const {res, json} = await api('/api/notes', {method:'POST', body:{title, description}});
+  if (res.ok) {
+    document.getElementById('addNoteForm').reset();
+    loadNotes();
+  } else {
+    alert(json.message || 'Error adding note');
+  }
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+  updateNavbar();
+  loadNotes();
+  // FontAwesome for icons
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css';
+  document.head.appendChild(link);
+});
+</script>
+</body>
+</html>
