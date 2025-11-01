@@ -9,7 +9,7 @@ require('dotenv').config();
 
 const { protect, isLoggedIn } = require('./middleware/auth');
 const Note = require('./models/Note');
-const User = require('./models/user');
+const User = require('./models/User');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
